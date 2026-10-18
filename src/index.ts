@@ -1,5 +1,6 @@
 import express from "express";
 import { chunkText } from "./chunkText.js";
+import { generateEmbeddings } from "./embedding.js";
 const app = express(); //creats an object of express
 const PORT = 8000;
 app.use(express.json()); //middleware which  will parse the json into req.body
@@ -106,6 +107,60 @@ app.post("/repo/parse", async (req, res) => {
       }));
     });
 
+    const embeddedChunks: {
+      //embedded chunks is nothing but an array containing path,content and embedding of the chunk.why path and content because embedding is only no. and  doesnt tell where the data came from
+      path: string;
+      content: string;
+      embedding: number[];
+    }[] = [];
+
+    const batchSize = 10; //this means we will process ten chunks per batch so that we dont hit the api rate limit
+
+    for (let i = 0; i < allChunks.length; i += batchSize) {
+      const batch = allChunks.slice(i, i + batchSize);
+
+      const vectors = await generateEmbeddings(
+        batch.map((chunk) => chunk.content),
+      );
+
+      for (let j = 0; j < batch.length; j++) {
+    const chunk = batch[j];
+    const vector = vectors[j];
+
+    if (!chunk || !vector) {
+        throw new Error(`Missing chunk or embedding at index ${i + j}`);
+    }
+
+    embeddedChunks.push({
+        path: chunk.path,
+        content: chunk.content,
+        embedding: vector,
+    });
+}
+
+      console.log(
+        `Embedded ${embeddedChunks.length}/${allChunks.length} chunks`,
+      );
+    }
+
+    console.log("Total embedded chunks:", embeddedChunks.length);
+    console.log(
+      "First embedding dimensions:",
+      embeddedChunks[0]?.embedding.length,
+    );
+
+    // ### How this works
+
+    // 1. Takes 10 chunks at a time.
+    // 2. Sends their text to Gemini.
+    // 3. Matches each returned vector with its original file path and content.
+    // 4. Repeats until all chunks have embeddings.
+
+    // For around 211 chunks, this means roughly 22 batch requests rather than 211 individual requests.
+
+    // **Important:** This stores the embeddings in memory for now; it does not yet save them to ChromaDB. API quotas still apply, so if Gemini returns a quota error, stop and share the error rather than repeatedly retrying.
+
+    // Implement these changes and test your POST endpoint. Tell me the final `Total embedded chunks` and `First embedding dimensions` values.
     return res.json({
       success: true,
     });
