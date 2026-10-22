@@ -1,0 +1,12 @@
+
+services:
+  chromadb:
+    image: chromadb/chroma:latest
+    container_name: repomind-chromadb
+    ports:
+      - "8002:8000"
+    volumes:
+      - chroma_data:/data
+
+volumes:
+  chroma_data:
