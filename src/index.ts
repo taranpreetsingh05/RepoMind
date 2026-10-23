@@ -1,7 +1,8 @@
 import express from "express";
 import { chunkText } from "./chunkText.js";
-import { generateEmbeddings } from "./embedding.js";
-import { storeChunks, testStoredChunks } from "./chroma.js";
+import { generateEmbeddings,generateEmbedding  } from "./embedding.js";
+import { storeChunks, testStoredChunks,searchChunks  } from "./chroma.js";
+import { generateAnswer } from "./generation.js";
 import axios from "axios";
 const app = express(); //creats an object of express
 const PORT = 8000;
@@ -165,7 +166,7 @@ app.post("/repo/parse", async (req, res) => {
     // **Important:** This stores the embeddings in memory for now; it does not yet save them to ChromaDB. API quotas still apply, so if Gemini returns a quota error, stop and share the error rather than repeatedly retrying.
 
     // Implement these changes and test your POST endpoint. Tell me the final `Total embedded chunks` and `First embedding dimensions` values.
-    await testStoredChunks();
+    
     return res.json({
       success: true,
     });
@@ -175,6 +176,77 @@ app.post("/repo/parse", async (req, res) => {
       error: "Failed to parse repository",
     });
   }
+});
+app.post("/repo/search", async (req, res) => {
+    const { question } = req.body;
+
+    if (!question) {
+        return res.status(400).json({
+            error: "Question is required",
+        });
+    }
+
+    try {
+        // Convert the user's question into an embedding
+        const queryEmbedding = await generateEmbedding(question);
+
+        // Retrieve the 5 most relevant code chunks
+        const results = await searchChunks(queryEmbedding, 5);
+
+        return res.json({
+            question,
+            results: results.documents[0]?.map((document, index) => ({
+                content: document,
+                metadata: results.metadatas[0]?.[index],
+                distance: results.distances?.[0]?.[index],
+            })) ?? [],
+        });
+    } catch (error) {
+        console.error(error);
+
+        return res.status(500).json({
+            error: "Failed to search repository",
+        });
+    }
+});
+app.post("/repo/ask", async (req, res) => {
+    const { question } = req.body;
+
+    if (!question || typeof question !== "string") {
+        return res.status(400).json({
+            error: "A valid question is required",
+        });
+    }
+
+    try {
+        const queryEmbedding = await generateEmbedding(question);
+
+        const results = await searchChunks(queryEmbedding, 5);
+
+        const documents = results.documents[0] ?? [];
+        const metadatas = results.metadatas[0] ?? [];
+
+        const context = documents
+            .map((document, index) => {
+                const path = metadatas[index]?.path ?? "Unknown file";
+                return `File: ${path}\n${document}`;
+            })
+            .join("\n\n");
+
+        const answer = await generateAnswer(question, context);
+
+        return res.json({
+            question,
+            answer,
+            sources: metadatas.map((metadata) => metadata?.path),
+        });
+    } catch (error) {
+        console.error("Error answering repository question:", error);
+
+        return res.status(500).json({
+            error: "Failed to answer repository question",
+        });
+    }
 });
 app.listen(PORT, () => {
   console.log("app is running on ", PORT);

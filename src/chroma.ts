@@ -48,3 +48,17 @@ export async function testStoredChunks() {
     console.log("Sample stored chunks:", result.documents);
     console.log("Sample metadata:", result.metadatas);
 }
+export async function searchChunks(
+    queryEmbedding: number[],
+    limit: number = 5
+) {
+    const collection = await getRepoCollection();
+
+    const results = await collection.query({
+        queryEmbeddings: [queryEmbedding],
+        nResults: limit,
+        include: ["documents", "metadatas", "distances"],
+    });
+
+    return results;
+}
