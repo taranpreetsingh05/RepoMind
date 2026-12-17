@@ -1,17 +1,20 @@
 {
   "name": "rag_github",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "RepoMind — A RAG-powered API for indexing and querying GitHub repositories using Gemini and ChromaDB.",
+  "main": "dist/index.js",
+  "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "clean": "node -e \"import('fs').then(fs => fs.rmSync('dist', { recursive: true, force: true }))\""
   },
-  "type": "module",
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@chroma-core/default-embed": "^0.1.9",
     "@google/genai": "^2.30.0",
     "axios": "^1.20.0",
     "chromadb": "^3.5.0",
